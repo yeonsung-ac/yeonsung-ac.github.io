@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QR 코드 생성기</title>
+<style>
+:root{
+  --ink:#16181d; --fg:#2b2f38; --muted:#6b7280; --faint:#9aa1ad;
+  --line:#e3e6ea; --line2:#eef0f3; --bg:#f6f7f9; --card:#ffffff;
+  --accent:#111317; --accent2:#3b82f6; --warn-bg:#fff7ed; --warn-line:#fed7aa; --warn-ink:#9a3412;
+  --ok-bg:#f0fdf4; --ok-line:#bbf7d0; --ok-ink:#166534;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:"Pretendard","Malgun Gothic","맑은 고딕",system-ui,-apple-system,sans-serif;
+  line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:960px; margin:0 auto;
+  padding-left:max(18px,env(safe-area-inset-left)); padding-right:max(18px,env(safe-area-inset-right));
+  padding-block:40px;}
+header.hero{margin-bottom:26px}
+.kbadge{display:inline-block; font-size:12px; letter-spacing:.14em; font-weight:700; color:var(--accent2);
+  text-transform:uppercase; margin-bottom:8px}
+h1{font-size:30px; line-height:1.2; margin:0 0 8px; color:var(--ink); letter-spacing:-.02em; font-weight:800}
+.lead{font-size:15px; color:var(--muted); margin:0}
+
+.card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 22px; margin-bottom:18px}
+.card h2{font-size:16px; margin:0 0 12px; color:var(--ink); font-weight:800; letter-spacing:-.01em}
+.card h2 .s{font-weight:500; color:var(--faint); font-size:13px; margin-left:6px}
+
+.info p{margin:0 0 10px; font-size:14px}
+.info p:last-child{margin-bottom:0}
+.info b{color:var(--ink)}
+.deftable{width:100%; border-collapse:collapse; margin:4px 0 2px; font-size:13px}
+.deftable th,.deftable td{text-align:left; padding:6px 10px; border-bottom:1px solid var(--line2)}
+.deftable th{color:var(--muted); font-weight:600; background:#fafbfc}
+.deftable td:first-child{font-weight:700; color:var(--ink); white-space:nowrap}
+.note{border-radius:12px; padding:12px 14px; font-size:13.5px; margin-top:12px}
+.note.warn{background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink)}
+.note.ok{background:var(--ok-bg); border:1px solid var(--ok-line); color:var(--ok-ink)}
+.note b{color:inherit}
+details.more{margin-top:12px}
+details.more summary{cursor:pointer; font-size:13.5px; color:var(--accent2); font-weight:600; user-select:none}
+details.more[open] summary{margin-bottom:10px}
+
+.form{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.form input[type=text]{flex:1; min-width:220px; font-size:15px; padding:13px 15px;
+  border:1.5px solid var(--line); border-radius:12px; color:var(--ink); background:#fff}
+.form input[type=text]:focus{outline:none; border-color:var(--accent2); box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.btn{font-size:15px; font-weight:700; padding:13px 22px; border-radius:12px; border:0; cursor:pointer;
+  background:var(--accent); color:#fff; transition:transform .05s}
+.btn:active{transform:translateY(1px)}
+.btn.sm{font-size:13px; padding:9px 14px; font-weight:600}
+.btn.ghost{background:#fff; color:var(--ink); border:1.5px solid var(--line)}
+.hint{font-size:12.5px; color:var(--faint); margin-top:9px}
+
+.grid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:4px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:430px){.grid{grid-template-columns:1fr}}
+.qrcard{border:1px solid var(--line); border-radius:14px; padding:14px; text-align:center; background:#fff;
+  display:flex; flex-direction:column; align-items:center; gap:9px}
+.qrcard.reco{border-color:#111317; box-shadow:0 0 0 1px #111317}
+.qrcard .lv{font-size:14px; font-weight:800; color:var(--ink)}
+.qrcard .reco-tag{display:inline-block; font-size:10.5px; font-weight:700; color:#fff; background:var(--accent);
+  border-radius:20px; padding:1px 9px; margin-left:5px; vertical-align:middle; letter-spacing:.02em}
+.qrcanvaswrap{width:100%; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;
+  background:#fff; border:1px solid var(--line2); border-radius:10px; overflow:hidden}
+.qrcanvaswrap canvas{width:100%; height:100%; image-rendering:pixelated}
+.qrcard .meta{font-size:12px; color:var(--muted); line-height:1.4}
+.qrcard .meta b{color:var(--ink)}
+.qrcard .desc{font-size:11.5px; color:var(--faint); min-height:2.6em}
+.empty{grid-column:1/-1; text-align:center; color:var(--faint); font-size:14px; padding:30px 0}
+.err{color:#b91c1c; font-size:13px; margin-top:8px}
+
+footer{text-align:center; color:var(--faint); font-size:12.5px; margin-top:26px; line-height:1.7}
+footer b{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kbadge">Quick Response</div>
+    <h1>QR 코드 생성기</h1>
+    <p class="lead">주소를 넣으면 네 가지 복원 단계로 QR을 만들어 비교·다운로드합니다. 외부 서버·AI 없이 브라우저 안에서 생성됩니다.</p>
+  </header>
+
+  <!-- 설명 -->
+  <section class="card info">
+    <h2>QR 코드란? <span class="s">정의와 원리</span></h2>
+    <p><b>QR(Quick Response) 코드</b>는 흑백 네모 칸(<b>모듈</b>)에 글자, 주로 <b>웹주소</b>를 담아 둔 2차원 코드입니다. 스마트폰 카메라로 비추면 그 주소를 읽어 브라우저가 해당 페이지를 엽니다. 코드를 읽는 계산은 <b>기기 안에서 그 자리에서</b> 끝나며, 전용 앱도 특정 회사 서버도 필요 없습니다.</p>
+
+    <table class="deftable">
+      <tr><th>용어</th><th>뜻</th></tr>
+      <tr><td>모듈</td><td>QR을 이루는 가장 작은 흑백 칸. <b>25×25</b>는 한 변에 25칸.</td></tr>
+      <tr><td>버전</td><td>칸 수 단계. 21(v1)·25(v2)·29(v3)·33(v4)… <b>4칸씩</b> 커짐. 담는 글자·복원단계가 늘면 버전이 올라감.</td></tr>
+      <tr><td>복원단계<br>(L·M·Q·H)</td><td>긁히거나 더러워져도 읽히게 하는 <b>여분 데이터</b>. 높일수록 튼튼하지만 칸이 빽빽해짐. 깨끗한 인쇄는 <b>L</b>로 충분.</td></tr>
+    </table>
+
+    <div class="note warn">
+      <b>⚠ 의존성 주의</b> — 네이버 QR·bit.ly 같은 <b>단축·대행 QR</b>은 코드 안에 남의 <b>중계 주소</b>를 담습니다. 그 업체가 코드를 비활성화하면 그림은 멀쩡해도 <b>영구히 열리지 않습니다.</b> (실제 사례: 네이버 QR → <code>m.site.naver.com/…</code>)
+    </div>
+    <div class="note ok">
+      <b>✓ 이 도구</b> — 입력한 <b>주소를 그대로</b> 담아 직결합니다. 중계 서버가 없어 그 사이트만 살아 있으면 <b>만료 없이 영구히</b> 작동합니다.
+    </div>
+
+    <details class="more">
+      <summary>저작권·비용은?</summary>
+      <p style="font-size:13.5px;margin:0">QR 기술은 Denso Wave가 <b>특허를 무료 공개</b>한 개방 표준이라 로열티가 없습니다. 이 생성기가 쓰는 라이브러리(QR Code Generator, MIT)도 자유 이용입니다. 만들어진 QR 이미지는 <b>만든 사람의 것</b>이니 책·명함·책자·판매물 어디에 써도 비용·승인·저작권 시비가 없습니다.</p>
+    </details>
+  </section>
+
+  <!-- 입력 -->
+  <section class="card">
+    <h2>주소 입력</h2>
+    <div class="form">
+      <input type="text" id="url" placeholder="예: https://youtube.com/@namkangtv" value="https://youtube.com/@namkangtv" autocomplete="off" spellcheck="false">
+      <button class="btn" id="gen">QR 생성</button>
+    </div>
+    <div class="hint">가장 단순하게: 주소에서 <b>www.</b>를 빼면 칸이 줄어 더 깔끔합니다. (연결은 동일)</div>
+    <div class="err" id="err" hidden></div>
+  </section>
+
+  <!-- 결과 -->
+  <section class="card">
+    <h2>결과 <span class="s">복원단계별 · 각각 다운로드</span></h2>
+    <div class="grid" id="grid">
+      <div class="empty">주소를 넣고 <b>QR 생성</b>을 누르세요.</div>
+    </div>
+  </section>
+
+  <footer>
+    <b>네오픽스코리아 대표 이현구</b> <span style="color:var(--faint)">with AI</span><br>
+    외부 서버·AI 없이 브라우저에서 생성 · QR = Quick Response<br>
+    생성 후 각 카드의 <b>PNG 다운로드</b>로 고해상 이미지를 받으세요.
+  </footer>
+
+</div>
+
+<script src="qrcode.js"></script>
+<script>
+(function(){
+  var LEVELS = [
+    {k:'L', name:'복원 L', reco:true,  desc:'가장 단순 · 칸 최소. 깨끗한 인쇄용 권장.'},
+    {k:'M', name:'복원 M', reco:false, desc:'표준 · 살짝 더 튼튼. 일반 용도.'},
+    {k:'Q', name:'복원 Q', reco:false, desc:'튼튼 · 로고 삽입 등 손상 대비.'},
+    {k:'H', name:'복원 H', reco:false, desc:'가장 튼튼 · 많이 긁혀도 읽힘. 가장 빽빽.'}
+  ];
+  var ECCMAP = {L:'L', M:'M', Q:'Q', H:'H'};
+
+  var $ = function(id){return document.getElementById(id);};
+  var grid = $('grid'), errBox = $('err');
+
+  function makeMatrix(text, level){
+    // typeNumber 0 = 자동 맞춤
+    var qr = qrcode(0, ECCMAP[level]);
+    qr.addData(text);
+    qr.make();
+    return qr;
+  }
+
+  function drawCanvas(qr, pxPerModule, margin){
+    var n = qr.getModuleCount();
+    var size = (n + margin*2) * pxPerModule;
+    var cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,size,size);
+    ctx.fillStyle = '#000000';
+    for(var r=0;r<n;r++){
+      for(var c=0;c<n;c++){
+        if(qr.isDark(r,c)){
+          ctx.fillRect((c+margin)*pxPerModule, (r+margin)*pxPerModule, pxPerModule, pxPerModule);
+        }
+      }
+    }
+    return cv;
+  }
+
+  function download(cv, filename){
+    cv.toBlob(function(blob){
+      var a = document.createElement('a');
+      var u = URL.createObjectURL(blob);
+      a.href = u; a.download = filename;
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a);
+      setTimeout(function(){URL.revokeObjectURL(u);}, 1500);
+    }, 'image/png');
+  }
+
+  function generate(){
+    var text = $('url').value.trim();
+    errBox.hidden = true;
+    grid.innerHTML = '';
+    if(!text){
+      errBox.textContent = '주소를 입력하세요.'; errBox.hidden = false;
+      grid.innerHTML = '<div class="empty">주소를 넣고 <b>QR 생성</b>을 누르세요.</div>';
+      return;
+    }
+    var safe = text.replace(/[^a-z0-9]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,40) || 'qr';
+    LEVELS.forEach(function(L){
+      var card = document.createElement('div');
+      card.className = 'qrcard' + (L.reco ? ' reco' : '');
+      try{
+        var qr = makeMatrix(text, L.k);
+        var n = qr.getModuleCount();
+        var ver = (n - 17) / 4;
+        // 미리보기: 전체 ~230px에 맞춤
+        var prevPx = Math.max(2, Math.round(230 / (n + 8)));
+        var prevCv = drawCanvas(qr, prevPx, 4);
+        // 다운로드용 고해상: 모듈당 24px
+        var dlCv = drawCanvas(qr, 24, 4);
+
+        card.innerHTML =
+          '<div class="lv">'+L.name+(L.reco?'<span class="reco-tag">추천</span>':'')+'</div>'+
+          '<div class="qrcanvaswrap"></div>'+
+          '<div class="meta">버전 '+ver+' · <b>'+n+'×'+n+'</b></div>'+
+          '<div class="desc">'+L.desc+'</div>';
+        var wrap = card.querySelector('.qrcanvaswrap');
+        wrap.appendChild(prevCv);
+
+        var btn = document.createElement('button');
+        btn.className = 'btn sm'; btn.textContent = 'PNG 다운로드';
+        btn.onclick = function(){ download(dlCv, 'qr_'+L.k+'_'+n+'_'+safe+'.png'); };
+        card.appendChild(btn);
+      }catch(e){
+        card.innerHTML = '<div class="lv">'+L.name+'</div>'+
+          '<div class="desc" style="color:#b91c1c;min-height:0">이 단계로는 주소가 너무 깁니다.<br>복원단계를 낮추거나 주소를 줄이세요.</div>';
+      }
+      grid.appendChild(card);
+    });
+  }
+
+  $('gen').addEventListener('click', generate);
+  $('url').addEventListener('keydown', function(e){ if(e.key==='Enter') generate(); });
+  // 첫 로드 시 기본 주소로 바로 보여 줌
+  generate();
+})();
+</script>
+</body>
+</html>
