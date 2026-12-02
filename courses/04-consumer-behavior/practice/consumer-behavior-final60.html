@@ -138,11 +138,18 @@ document.getElementById('printBtn').onclick = function(){ window.print(); };
 
 /* ─────────────── 읽어 주기 (Web Speech API) ───────────────
  * 기존 '읽어듣기' 쪽과 같은 방식이다. 크레딧이 들지 않고 브라우저가 바로 읽는다.
- * 크롬은 한 번에 15초쯤 읽다가 말없이 멈추는 버릇이 있어, 문장 단위로 잘라
- * 줄줄이 넣고 9초마다 pause/resume 으로 깨운다.
+ * 크롬은 한 번에 15초쯤 읽다가 말없이 멈추는 버릇이 있어, 문장 단위로 잘라 줄줄이 넣는다.
+ * 그래도 조용히 끊기는 일이 있다. 읽던 발화 객체가 치워져 onend 가 오지 않거나,
+ * 큐가 먹통이 된다. 그래서 1.2초마다 숨을 짚어 보고, 멎어 있으면 그 덩어리부터 다시 잇는다.
+ * 9초마다 pause/resume 으로 깨우던 방식은 되레 멈춤을 만들어 걷어냈다. (2026-12-02)
  */
 var synth = window.speechSynthesis;
-var rItems = [], rIdx = 0, rPlaying = false, rChunks = [], rChunk = 0, rKeep = null;
+var rItems = [], rIdx = 0, rPlaying = false, rChunks = [], rChunk = 0;
+var rCur = null;   /* 크롬이 발화 객체를 거둬 가면 onend 가 오지 않는다 — 붙잡아 둔다 */
+var rSeq = 0;      /* 지난 발화의 뒤늦은 소식에 두 칸씩 건너뛰는 것을 막는 표 */
+var rTick = 0;     /* 소리가 마지막으로 나아간 시각 */
+var rTry = 0;      /* 같은 덩어리를 몇 번 다시 해 봤나 */
+var rWatch = null;
 var rPlay  = document.getElementById('rPlay');
 var rPause = document.getElementById('rPause');
 var rStop  = document.getElementById('rStop');
@@ -175,6 +182,7 @@ function rSplit(t){
     else { buf += ' ' + s; }
   });
   if (buf.trim()) out.push(buf.trim());
+  out = out.filter(function(s){ return s && s.trim().length; });   /* 빈 덩어리는 소리가 안 난다 */
   return out.length ? out : [t];
 }
 
@@ -211,9 +219,9 @@ try {
   var sv = localStorage.getItem('cb60-rate'); if (sv) rRate.value = sv;
 } catch(e){}   /* 목소리는 rVoices() 안에서 되살린다 (목록이 늦게 차기 때문) */
 rRate.onchange  = function(){ try{ localStorage.setItem('cb60-rate', rRate.value); }catch(e){}
-                              if (rPlaying){ synth.cancel(); rSpeak(); } };
+                              if (rPlaying) rRestart(); };
 rVoice.onchange = function(){ try{ localStorage.setItem('cb60-voice', rVoice.value); }catch(e){}
-                              if (rPlaying){ synth.cancel(); rSpeak(); } };
+                              if (rPlaying) rRestart(); };
 
 function rMark(){
   document.querySelectorAll('[data-read].reading').forEach(function(e){ e.classList.remove('reading'); });
@@ -233,6 +241,7 @@ function rSpeak(){
   rMark();
   rChunks = rSplit(rTextOf(rItems[rIdx]));
   rChunk = 0;
+  rTry = 0;
   rNextChunk();
 }
 
@@ -244,20 +253,56 @@ function rNextChunk(){
     rSpeak();
     return;
   }
-  var u = new SpeechSynthesisUtterance(rChunks[rChunk++]);
+  var my = rSeq;
+  var u = new SpeechSynthesisUtterance(rChunks[rChunk]);
   u.rate = parseFloat(rRate.value) || 1;
   u.lang = 'ko-KR';
   var v = synth.getVoices().filter(function(x){ return x.name === rVoice.value; })[0];
   if (v) u.voice = v;
-  u.onend = rNextChunk;
-  u.onerror = rNextChunk;
+  u.onstart    = function(){ if (my === rSeq) rTick = Date.now(); };
+  u.onboundary = function(){ if (my === rSeq) rTick = Date.now(); };
+  u.onend = function(){
+    if (my !== rSeq || !rPlaying) return;   /* 지난 발화의 뒤늦은 소식은 버린다 */
+    rTick = Date.now(); rChunk++; rTry = 0; rNextChunk();
+  };
+  u.onerror = function(e){
+    if (my !== rSeq || !rPlaying) return;
+    var k = (e && e.error) || '';
+    if (k === 'interrupted' || k === 'canceled') return;   /* 우리가 끊은 것이다 */
+    rTick = Date.now(); rChunk++; rTry = 0; rNextChunk();
+  };
+  rCur = u;                                 /* 붙잡아 두지 않으면 크롬이 거둬 간다 */
+  rTick = Date.now();
   synth.speak(u);
+}
+
+/* 숨 짚기 — 읽는 중인데 소리가 멎어 있으면 그 덩어리부터 다시 잇는다 */
+function rPulse(){
+  if (!rPlaying) return;
+  if (synth.paused){ rTick = Date.now(); return; }          /* 사람이 멈춰 둔 것 */
+  var idle = Date.now() - rTick;
+  var dead = (!synth.speaking && !synth.pending && idle > 1200);
+  var stuck = (synth.speaking && idle > 25000);
+  if (!dead && !stuck) return;
+  rSeq++;                                                   /* 지난 콜백 무효 */
+  try { synth.cancel(); } catch(e){}
+  if (rTry >= 2){ rTry = 0; rChunk++; } else { rTry++; }    /* 두 번 해도 안 나오면 건너뛴다 */
+  setTimeout(function(){ if (rPlaying) rNextChunk(); }, 90);
+}
+
+/* 끊고 지금 자리부터 다시 — 속도나 목소리를 바꿨을 때 */
+function rRestart(){
+  rSeq++;
+  try { synth.cancel(); } catch(e){}
+  setTimeout(function(){ if (rPlaying) rSpeak(); }, 90);
 }
 
 function rEnd(){
   rPlaying = false;
+  rSeq++;
+  rCur = null;
   synth.cancel();
-  if (rKeep){ clearInterval(rKeep); rKeep = null; }
+  if (rWatch){ clearInterval(rWatch); rWatch = null; }
   rPlay.classList.remove('on');
   rPlay.textContent = '▶ 읽어 주기';
   rNow.textContent = '다 읽었습니다';
@@ -269,26 +314,25 @@ function rStart(from){
   if (typeof from === 'number') rIdx = from;
   if (rIdx >= rItems.length) rIdx = 0;
   rPlaying = true;
+  rSeq++;
   rPlay.classList.add('on');
   rPlay.textContent = '▶ 읽는 중';
-  synth.cancel();
-  /* 크롬이 조용히 멈추는 것을 깨운다 */
-  if (rKeep) clearInterval(rKeep);
-  rKeep = setInterval(function(){
-    if (rPlaying && synth.speaking && !synth.paused){ synth.pause(); synth.resume(); }
-  }, 9000);
-  rSpeak();
+  try { synth.cancel(); } catch(e){}
+  if (rWatch) clearInterval(rWatch);
+  rTick = Date.now();
+  rWatch = setInterval(rPulse, 1200);      /* 조용히 끊기면 스스로 잇는다 */
+  setTimeout(function(){ if (rPlaying) rSpeak(); }, 90);
 }
 
 rPlay.onclick = function(){ if (rPlaying) { rEnd(); } else { rStart(); } };
 rPause.onclick = function(){
   if (!rPlaying) return;
-  if (synth.paused){ synth.resume(); rPause.textContent = '⏸ 멈춤'; rNow.textContent = '다시 읽습니다'; }
+  if (synth.paused){ synth.resume(); rTick = Date.now(); rPause.textContent = '⏸ 멈춤'; rNow.textContent = '다시 읽습니다'; }
   else { synth.pause(); rPause.textContent = '▶ 이어서'; rNow.textContent = '멈췄습니다'; }
 };
 rStop.onclick = function(){ rIdx = 0; rEnd(); rNow.textContent = '멈춰 있습니다'; };
-rPrev.onclick = function(){ rCollect(); rIdx = Math.max(0, rIdx - 1); if (rPlaying){ synth.cancel(); rSpeak(); } else rMark(); };
-rNext.onclick = function(){ rCollect(); rIdx = Math.min(rItems.length - 1, rIdx + 1); if (rPlaying){ synth.cancel(); rSpeak(); } else rMark(); };
+rPrev.onclick = function(){ rCollect(); rIdx = Math.max(0, rIdx - 1); if (rPlaying) rRestart(); else rMark(); };
+rNext.onclick = function(){ rCollect(); rIdx = Math.min(rItems.length - 1, rIdx + 1); if (rPlaying) rRestart(); else rMark(); };
 
 /* 카드마다 '읽기' 단추 — 그 카드의 문제부터 읽는다 */
 document.querySelectorAll('.play').forEach(function(btn){
