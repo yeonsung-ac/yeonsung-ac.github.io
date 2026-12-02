@@ -24,7 +24,7 @@
 .featured-book-red .book-link:hover,.featured-book-red .book-link:focus-visible{background:#fff;border-color:#fff;color:#8f0c12}
 .featured-book-cover{position:relative;z-index:1;flex:0 0 auto;display:block;border-radius:6px;line-height:0;box-shadow:0 12px 26px rgba(0,0,0,.38),0 0 0 1px rgba(255,255,255,.22);transition:transform .2s,box-shadow .2s}
 .featured-book-cover img{display:block;height:142px;width:auto;border-radius:6px}
-.featured-book-cover:hover,.featured-book-cover:focus-visible{transform:translateY(-3px) rotate(-1deg);box-shadow:0 16px 32px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.35)}
+a.featured-book-cover:hover,a.featured-book-cover:focus-visible{transform:translateY(-3px) rotate(-1deg);box-shadow:0 16px 32px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.35)}
 /* 저자는 출판사 옆에 붙인다. 좁은 화면에서는 아랫줄로 내려간다. */
 .book-by{margin-left:12px;padding-left:12px;border-left:1px solid rgba(255,255,255,.22);color:#9fb0c4;font-size:.86rem;white-space:nowrap}
 @media(max-width:520px){.book-by{display:block;margin:5px 0 0;padding:0;border:0}}.publication-list{list-style:none;margin:0;padding:0;border-top:2px solid var(--navy)}.publication-list li{display:grid;grid-template-columns:100px 1fr 52px;gap:28px;align-items:start;padding:23px 0;border-bottom:1px solid var(--line)}.publication-list time,.publication-list span{padding-top:3px;color:#828a94;font:600 .68rem/1.5 Arial,sans-serif}.publication-list p{margin:0;line-height:1.6}.publication-list span{text-align:right}
