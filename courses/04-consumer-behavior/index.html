@@ -359,6 +359,12 @@
       <label class="tv-nophoto"><input id="tv-nophoto" type="checkbox">
         <span>사진 없이 냅니다<em>주소나 글만으로 내는 과제라면 여기를 체크하세요</em></span></label>
 
+      <label class="intro-label" for="tv-attachment">파일 첨부 (선택)</label>
+      <input id="tv-attachment" type="file" aria-describedby="tv-attachment-limit">
+      <p id="tv-attachment-limit" class="intro-count">파일 1개 · 최대 100MB</p>
+      <p id="tv-attachment-status" aria-live="polite"></p>
+      <div id="tv-attachment-saved"></div>
+
       <label class="intro-label" for="tv-text">과제 내용</label>
       <textarea id="tv-text" maxlength="3000" rows="12"
                 placeholder="사진에 대한 설명과 과제 내용을 적어 주세요."></textarea>
@@ -454,7 +460,7 @@
   </footer>
 
   <script src="course.js?v=20261005-films-04-06"></script>
-  <script type="module" src="../_class/class.js?v=20261108-student-domains"></script>
+  <script type="module" src="../_class/class.js?v=20261203-attachments"></script>
 <script type="module">
   import { drawFlow } from "./map/flow.js";
   drawFlow(document.getElementById("flow"), { cards: false, more: "map/" });

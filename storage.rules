@@ -107,6 +107,22 @@ service firebase.storage {
                     && request.resource.contentType.matches('image/.*'))));
     }
 
+    // 주간 과제 일반 첨부. 사진과 별도의 경로에 파일당 100MB까지 저장한다.
+    match /work_attachments/{courseId}/{ownerId}/{taskId}/{fileId} {
+      function canAccessAttachment() {
+        return courseId in ['mgmt', 'cb', 'ad']
+          && request.auth != null
+          && (request.auth.uid == ownerId || isProfessor());
+      }
+
+      allow read, delete: if canAccessAttachment();
+      allow create: if canAccessAttachment()
+        && request.auth.uid == ownerId
+        && request.resource.size > 0
+        && request.resource.size <= 100 * 1024 * 1024
+        && request.resource.contentType == 'application/octet-stream';
+    }
+
     // marketing/pdf/01.pdf · marketing/pptx/01.pptx - 마케팅 교안.
     // 학생이 올리는 것이 아니라 내가 올려 두는 것이라, 쓰기는 교수뿐이다.
     //
@@ -150,5 +166,21 @@ service firebase.storage {
     match /{allPaths=**} {
       allow read, write: if false;
     }
+
+    // MAKE bootcamp classroom (isolated namespace)
+    function teacher() {
+      return request.auth != null && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') in ['dasahee@yeonsung.ac.kr'];
+    }
+    function bootcampStudentLogin() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    match /bootcampClassrooms/{room}/{uid}/{submission}/{image} {
+      allow read: if teacher() || (bootcampStudentLogin() && request.auth.uid == uid);
+      allow create: if bootcampStudentLogin() && request.auth.uid == uid;
+      allow delete: if bootcampStudentLogin() && request.auth.uid == uid;
+      allow update: if false;
+    }
+
   }
 }

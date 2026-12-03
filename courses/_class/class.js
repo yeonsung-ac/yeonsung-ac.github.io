@@ -42,6 +42,7 @@ import {
   getStorage,
   ref as storageRef,
   uploadBytes,
+  uploadBytesResumable,
   getDownloadURL,
   deleteObject,
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-storage.js";
@@ -76,6 +77,7 @@ const OLD_DIR = C.id === "cb";
 const INTROS = C.id + "_intros";
 const TASKS = C.id + "_tasks";      // 주간 과제. 교수가 낸다.
 const WORKS = C.id + "_works";      // 낸 과제. 사진 한 장과 글.
+const WORK_FILE_MAX_BYTES = 100 * 1024 * 1024;
 const SCORES = C.id + "_scores";    // 과제 점수. 교수가 매긴다.
 const ROSTER = C.id + "_roster";    // 수강생 명단. 이름·학번만. 로그인하면 읽힌다.
 const PHONE = C.id + "_phone";      // 전화번호. 교수만 읽는다.
@@ -140,6 +142,7 @@ const state = {
   allWorks: [],      // 교수만 채운다
   taskNow: null,     // 지금 내고 있는 과제
   taskPhoto: null,   // 아직 안 올린 과제 사진
+  taskAttachment: null,
   scores: {},        // 과제 점수  '과제ID_uid' -> { score, memo }
 };
 
@@ -2378,6 +2381,45 @@ async function dropIntro(id) {
  * 사진도 함께 지운다. 장부만 지우면 창고에 사진이 남아 자리를 먹는데 아무도
  * 그것을 다시 찾지 못한다. 점수는 따로 있으므로 그것도 같이 치운다.
  */
+function workAttachmentPrefix(uid, taskId) {
+  return `work_attachments/${C.id}/${uid}/${taskId}/`;
+}
+
+function workAttachmentRef(work) {
+  const path = work.attachment?.path;
+  if (typeof path !== "string" || !work.uid || !work.taskId) return null;
+  const prefix = workAttachmentPrefix(work.uid, work.taskId);
+  return path.startsWith(prefix) && /^[a-f0-9-]{36}$/.test(path.slice(prefix.length))
+    ? storageRef(store, path) : null;
+}
+
+function workAttachmentButton(work) {
+  if (!work || !workAttachmentRef(work)) return "";
+  return `<button class="btn-line" type="button" data-work-file="${esc(work.id)}">${esc(work.attachment.name || "첨부 파일")} 다운로드</button>`;
+}
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-work-file]");
+  if (!button) return;
+  const works = state.isProfessor ? state.allWorks : Object.values(state.works);
+  const work = works.find((item) => item.id === button.dataset.workFile);
+  const attachment = work && workAttachmentRef(work);
+  if (!attachment) return;
+  button.disabled = true;
+  try {
+    const link = document.createElement("a");
+    link.href = await getDownloadURL(attachment);
+    link.download = work.attachment.name || "attachment";
+    document.body.append(link);
+    link.click();
+    link.remove();
+  } catch {
+    toast("첨부 파일을 내려받지 못했습니다. 다시 시도해 주세요.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function dropWork(id) {
   const r = (state.allWorks || []).find((x) => x.id === id);
   if (!r) return;
@@ -2388,6 +2430,8 @@ async function dropWork(id) {
       catch { /* 사진이 이미 없어도 장부는 지운다 */ }
     }
     await deleteDoc(doc(db, WORKS, id));
+    const attachment = workAttachmentRef(r);
+    if (attachment) await deleteObject(attachment).catch(() => {});
     try { await deleteDoc(doc(db, SCORES, id)); } catch { /* 점수가 없을 수 있다 */ }
     toast("지웠습니다");
   } catch (e) {
@@ -2939,6 +2983,7 @@ function renderStudentInbox() {
           <p class="films-sub">최초 제출 ${esc(stamp(when(w.createdAt)) || "기록 없음")} · 마지막 저장 ${esc(stamp(when(w.updatedAt)) || "기록 없음")}</p>
           ${w.photoUrl ? `<img class="inbox-photo" src="${esc(w.photoUrl)}" alt="제출한 사진" loading="lazy">` : ""}
           <p class="inbox-text">${esc(w.text)}</p>
+          ${w.attachment ? workAttachmentButton(w) : ""}
           ${score && score.score !== "" && score.score != null ? `<p><b>점수</b> ${esc(score.score)}점</p>` : ""}
           ${score?.memo ? `<p class="inbox-text"><b>교수 피드백</b> ${esc(score.memo)}</p>` : ""}
           ${w.reply ? `<p class="inbox-text"><b>학생 회신</b> ${esc(w.reply)}</p>` : ""}</article>`;
@@ -2994,6 +3039,7 @@ function setTaskEditing(editing) {
   $("tv-text").readOnly = !editing;
   $("tv-pick").disabled = !editing;
   $("tv-file").disabled = !editing;
+  if ($("tv-attachment")) $("tv-attachment").disabled = !editing;
   if ($("tv-nophoto")) $("tv-nophoto").disabled = !editing;
   $("tv-send").hidden = !editing || archived;
   edit.hidden = editing || archived;
@@ -3014,6 +3060,12 @@ function openTask(id) {
   state.view = "task";
 
   const mine = state.works[t.id];
+  state.taskAttachment = null;
+  if ($("tv-attachment")) {
+    $("tv-attachment").value = "";
+    $("tv-attachment-status").textContent = "";
+    $("tv-attachment-saved").innerHTML = mine?.attachment ? workAttachmentButton(mine) : "";
+  }
   $("room").hidden = true;
   $("taskview").hidden = false;
   $("tv-week").textContent = `${t.week}주차`;
@@ -3176,6 +3228,21 @@ $("tv-nophoto")?.addEventListener("change", (e) => {
   }
 });
 
+$("tv-attachment")?.addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  const status = $("tv-attachment-status");
+  state.taskAttachment = null;
+  status.textContent = "";
+  if (!file) return;
+  if (!file.size || file.size > WORK_FILE_MAX_BYTES) {
+    event.target.value = "";
+    status.textContent = !file.size ? "빈 파일은 올릴 수 없습니다." : "파일 크기 제한은 100MB입니다.";
+    return;
+  }
+  state.taskAttachment = file;
+  status.textContent = "첨부할 파일: " + file.name;
+});
+
 $("tv-send").addEventListener("click", async () => {
   const t = state.taskNow;
   const err = $("tv-error");
@@ -3188,13 +3255,21 @@ $("tv-send").addEventListener("click", async () => {
   if (!state.uid) return fail("아직 연결 중입니다. 잠시 뒤에 다시 눌러 주세요.");
   if (OWN_SUBMISSIONS && (state.worksStatus !== "ready" || t.archived || t.open === false))
     return fail("현재 제출할 수 없는 과제입니다. 목록에서 다시 확인해 주세요.");
-  const noPhoto = $("tv-nophoto")?.checked;
+  const file = state.taskAttachment;
+  const hasAttachment = file || (mine && workAttachmentRef(mine));
+  const noPhoto = $("tv-nophoto")?.checked || (hasAttachment && !state.taskPhoto && !mine?.photoUrl);
   if (!noPhoto && !state.taskPhoto && !mine?.photoUrl)
     return fail("사진을 한 장 골라 주세요. 사진 없이 내려면 아래 '사진 없이 냅니다'를 체크하세요.");
-  if (text.length < 10) return fail("글을 열 글자 이상 적어 주세요.");
+  if (text.length < 10 && !hasAttachment) return fail("글을 열 글자 이상 적어 주세요.");
+  if (file && (!file.size || file.size > WORK_FILE_MAX_BYTES))
+    return fail("파일 크기 제한은 100MB입니다.");
 
   btn.disabled = true;
   btn.textContent = "보내는 중…";
+  const input = $("tv-attachment");
+  if (input) input.disabled = true;
+  let uploaded = null;
+  let stored = false;
   try {
     let url = mine?.photoUrl || "";
     let path = mine?.photoPath || "";
@@ -3204,7 +3279,25 @@ $("tv-send").addEventListener("click", async () => {
       await uploadBytes(r, state.taskPhoto, { contentType: "image/jpeg" });
       url = await getDownloadURL(r);
     }
+    let attachment;
+    if (file) {
+      const name = [...file.name].slice(0, 180).join("");
+      const path = workAttachmentPrefix(state.uid, t.id) + crypto.randomUUID();
+      uploaded = storageRef(store, path);
+      const encodedName = encodeURIComponent(name).replace(/['()*]/g, (character) =>
+        "%" + character.charCodeAt(0).toString(16));
+      const upload = uploadBytesResumable(uploaded, file, {
+        contentType: "application/octet-stream",
+        contentDisposition: "attachment; filename*=UTF-8''" + encodedName,
+      });
+      upload.on("state_changed", (progress) => {
+        btn.textContent = "파일 올리는 중 " + Math.floor(100 * progress.bytesTransferred / progress.totalBytes) + "%";
+      });
+      await upload;
+      attachment = { name, path };
+    }
     const payload = {
+      ...(attachment ? { attachment } : {}),
       taskId: t.id, uid: state.uid,
       name: state.me.name, sid: state.me.sid,
       text, photoUrl: noPhoto ? "" : url, photoPath: noPhoto ? "" : path,
@@ -3212,6 +3305,9 @@ $("tv-send").addEventListener("click", async () => {
       updatedAt: serverTimestamp(),
     };
     await setDoc(doc(db, WORKS, `${t.id}_${state.uid}`), payload, { merge: true });
+    stored = true;
+    const previous = attachment && mine && workAttachmentRef(mine);
+    if (previous) await deleteObject(previous).catch(() => {});
     if (OWN_SUBMISSIONS) {
       state.works[t.id] = { ...mine, ...payload, id: `${t.id}_${state.uid}`,
         createdAt: mine?.createdAt || new Date(), updatedAt: new Date() };
@@ -3222,12 +3318,14 @@ $("tv-send").addEventListener("click", async () => {
     renderTasks();
     openTask(t.id);
   } catch (ex) {
+    if (uploaded && !stored) await deleteObject(uploaded).catch(() => {});
     // 실패도 남긴다. 성공만 기록하면 학생이 못 냈다고 할 때 짚을 자리가 없다.
     writeLog({ kind: "work_fail", taskId: t.id, sid: state.me.sid, name: state.me.name,
                why: String(ex.code || ex.message).slice(0, 120) });
     fail("보내지 못했습니다. 연결을 확인하고 다시 눌러 주세요. (" + (ex.code || ex.message) + ")");
   } finally {
     btn.disabled = false;
+    if (input && state.taskNow === t) input.disabled = btn.hidden;
     btn.textContent = state.works[t.id] ? "고쳐서 다시 내기" : "제출하기";
   }
 });
@@ -3463,6 +3561,7 @@ function renderWorksAll() {
           <span class="lst-when">${stamp(fixed)}${edited ? `<br><small>처음 ${stamp(made)}</small>` : ""}</span>
         </button>
         <span class="lst-acts">
+          ${r.attachment ? workAttachmentButton(r) : ""}
           <input class="wk-score" type="number" min="0" max="100" inputmode="numeric"
                  data-score="${esc(r.id)}" value="${esc(String(sc(r.id).score ?? ""))}"
                  placeholder="점수" title="점수를 넣고 화면 밖을 누르면 저장됩니다">
