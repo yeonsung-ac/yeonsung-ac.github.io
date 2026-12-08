@@ -27,12 +27,21 @@ function validRoster(roster) {
 async function openWorkspace(generation) {
   const snapshot = await getDocFromServer(session);
   if (generation !== authGeneration) return;
+  let roster = snapshot.data()?.roster;
   if (!snapshot.exists()) {
-    byId('rosterSetup').hidden = false;
-    byId('accountMessage').textContent = '교수 계정으로 연결됐습니다.';
-    return;
+    const current = await getDocsFromServer(collection(db, 'mgmt_roster'));
+    if (generation !== authGeneration) return;
+    const source = current.docs.map(item => ({ studentId: item.id, name: item.data().name }));
+    source.sort((first, second) => first.studentId.localeCompare(second.studentId));
+    if (!validRoster(source)) throw new Error('수업 도우미에서 학번이 있는 수강생 30명을 찾을 수 없습니다.');
+    roster = await runTransaction(db, async transaction => {
+      const registered = await transaction.get(session);
+      if (registered.exists()) return registered.data().roster;
+      transaction.set(session, { roster: source, createdAt: serverTimestamp() });
+      return source;
+    });
+    if (generation !== authGeneration) return;
   }
-  const roster = snapshot.data().roster;
   if (!validRoster(roster)) throw new Error('등록된 명단을 확인할 수 없습니다.');
   const grades = await getDocsFromServer(gradeCollection);
   if (generation !== authGeneration) return;
@@ -48,7 +57,6 @@ async function openWorkspace(generation) {
   populateStudentPicker();
   showEntry();
   updateCount();
-  byId('rosterSetup').hidden = true;
   byId('gradingWorkspace').hidden = false;
   byId('accountMessage').textContent = '교수 계정으로 연결됐습니다.';
 }
@@ -62,10 +70,8 @@ onAuthStateChanged(auth, async user => {
   records = [];
   byId('rows').replaceChildren();
   byId('resultList').replaceChildren();
-  byId('rosterFile').value = '';
   byId('gradingApp').hidden = true;
   byId('gradingWorkspace').hidden = true;
-  byId('rosterSetup').hidden = true;
   const authorized = isProfessorUser(user);
   byId('signIn').hidden = authorized;
   if (!authorized) {
@@ -75,32 +81,13 @@ onAuthStateChanged(auth, async user => {
   byId('gradingApp').hidden = false;
   byId('accountMessage').textContent = '발표 채점 자료를 불러오는 중입니다.';
   try { await openWorkspace(generation); }
-  catch { if (generation === authGeneration) byId('accountMessage').textContent = '채점 자료를 불러오지 못했습니다. 연결과 접근 권한을 확인하세요.'; }
-});
-byId('saveRoster').onclick = async () => {
-  if (!isProfessorUser(auth.currentUser)) return;
-  const generation = authGeneration;
-  const button = byId('saveRoster');
-  const status = byId('setupStatus');
-  button.disabled = true;
-  try {
-    const file = byId('rosterFile').files[0];
-    if (!file || file.size > 1000000) throw new Error('명단이 포함된 채점표 HTML을 선택하세요.');
-    const match = /^const roster = (.+);$/m.exec(await file.text());
-    let roster;
-    try { roster = match && JSON.parse(match[1]); } catch {}
-    if (!validRoster(roster)) throw new Error('학번 오름차순으로 정렬된 30명 명단을 확인할 수 없습니다.');
-    const cleanRoster = roster.map(({ studentId, name }) => ({ studentId, name }));
+  catch (error) {
     if (generation !== authGeneration) return;
-    await runTransaction(db, async transaction => {
-      if ((await transaction.get(session)).exists()) return;
-      transaction.set(session, { roster: cleanRoster, createdAt: serverTimestamp() });
-    });
-    await openWorkspace(generation);
-  } catch (error) {
-    if (generation === authGeneration) status.textContent = error.code ? '명단을 등록하지 못했습니다. 연결과 접근 권한을 확인하세요.' : error.message;
-  } finally { button.disabled = false; }
-};
+    byId('accountMessage').textContent = error.code
+      ? '채점 자료를 불러오지 못했습니다. 연결과 접근 권한을 확인하세요.'
+      : error.message;
+  }
+});
 function results(record) {
   const match = /^(\d{1,3}):([0-5]\d)$/.exec(record.duration.trim());
   const seconds = match ? Number(match[1]) * 60 + Number(match[2]) : null;

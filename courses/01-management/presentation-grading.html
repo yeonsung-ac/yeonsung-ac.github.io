@@ -11,13 +11,6 @@
   <button id="signIn" hidden>교수 계정으로 로그인</button>
 </section>
 <div id="gradingApp" hidden>
-<section id="rosterSetup" hidden>
-  <h2>발표 명단 준비</h2>
-  <p>출석부가 반영된 기존 채점표 HTML을 선택해 명단을 등록하세요.</p>
-  <input id="rosterFile" type="file" accept=".html,text/html" aria-label="채점표 HTML 선택">
-  <button id="saveRoster" class="primary">명단 등록</button>
-  <p id="setupStatus" role="status"></p>
-</section>
 <div id="gradingWorkspace" hidden>
 <header><p>연성대학교 · 2026년 12월 10일</p><h1>경영학원론 발표 채점</h1><p>출석부 순서 · 30명 · 발표 2분~3분</p></header>
 <section class="bar" aria-label="집계"><strong id="count"></strong><button id="showResults">결과 집계</button><button class="primary" id="csv">CSV 내보내기</button><span id="status" role="status"></span></section>
@@ -35,5 +28,5 @@
 <ul class="result-list" id="resultList"></ul>
 </section>
 </div></div></main>
-<script type="module" src="presentation-grading.js"></script>
+<script type="module" src="presentation-grading.js?v=20261208-roster"></script>
 </html>
