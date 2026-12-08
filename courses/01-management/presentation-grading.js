@@ -263,6 +263,46 @@ byId('csv').onclick = () => {
 
 let selectedStudent = 0;
 let startedAt = null;
+let audioContext;
+let alarmPlayed = false;
+
+function prepareAlarm() {
+  try {
+    audioContext ??= new AudioContext();
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  } catch {
+    // Timing and scoring remain available when the browser cannot play audio.
+  }
+}
+
+function playDeadlineAlarm(elapsedMs) {
+  if (alarmPlayed || elapsedMs < 180_000) return;
+  alarmPlayed = true;
+  if (!audioContext || audioContext.state !== 'running') return;
+  const firstNote = audioContext.currentTime + 0.04;
+  const notes = [64, 67, 72];
+  for (const repeatDelay of [0, 1.15]) {
+    notes.forEach((note, index) => {
+      const start = firstNote + repeatDelay + index * 0.235;
+      const end = start + 0.48;
+      const frequency = 440 * 2 ** ((note - 69) / 12);
+      for (const [harmonic, level, decay] of [[1, 1, 4], [2, 0.27, 9], [3, 0.13, 13]]) {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.frequency.value = frequency * harmonic;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.32 * level, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.32 * level * Math.exp(-decay * 0.43), end - 0.05);
+        gain.gain.linearRampToValueAtTime(0, end);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(start);
+        oscillator.stop(end);
+      }
+    });
+  }
+}
+
 function populateStudentPicker() {
   const picker = byId('studentPicker');
   picker.replaceChildren();
@@ -295,13 +335,17 @@ function clearPresentationTimer() {
 byId('studentPicker').onchange = event => selectStudent(Number(event.target.value));
 byId('startPresentation').onclick = () => {
   if (startedAt !== null || !records[selectedStudent]) return;
+  prepareAlarm();
+  alarmPlayed = false;
   startedAt = performance.now();
   byId('presentationClock').textContent = '0:00';
   setTimerControls(true);
 };
 byId('stopPresentation').onclick = () => {
   if (startedAt === null) return;
-  const elapsed = formatElapsed(performance.now() - startedAt);
+  const elapsedMs = performance.now() - startedAt;
+  playDeadlineAlarm(elapsedMs);
+  const elapsed = formatElapsed(elapsedMs);
   clearPresentationTimer();
   const duration = byId('student-' + selectedStudent).querySelector('.duration input');
   duration.value = elapsed;
@@ -309,5 +353,8 @@ byId('stopPresentation').onclick = () => {
   byId('presentationClock').textContent = elapsed;
 };
 setInterval(() => {
-  if (startedAt !== null) byId('presentationClock').textContent = formatElapsed(performance.now() - startedAt);
+  if (startedAt === null) return;
+  const elapsedMs = performance.now() - startedAt;
+  byId('presentationClock').textContent = formatElapsed(elapsedMs);
+  playDeadlineAlarm(elapsedMs);
 },200);
