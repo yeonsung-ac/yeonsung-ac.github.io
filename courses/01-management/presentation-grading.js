@@ -240,6 +240,12 @@ function showResults() {
     const details = document.createElement('p');
     details.textContent = record.studentId + ' · ' + record.language + ' · ' + record.duration;
     person.append(title,details);
+    if (record.memo.trim()) {
+      const memo = document.createElement('p');
+      memo.className = 'result-memo';
+      memo.textContent = '메모 · ' + record.memo;
+      person.append(memo);
+    }
     const actions = document.createElement('div');
     actions.className = 'result-actions';
     const score = document.createElement('strong');
