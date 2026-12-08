@@ -745,6 +745,7 @@ service cloud.firestore {
 
       match /grades/{sid} {
         allow read: if isProfessor();
+        allow delete: if isProfessor();
         allow create, update: if isProfessor()
           && sid.matches('^[0-9]{10}$')
           && exists(/databases/$(database)/documents/mgmt_presentation_grading/2026-12-10)

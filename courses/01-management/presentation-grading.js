@@ -1,7 +1,7 @@
 "use strict";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
-import { collection, doc, getDocFromServer, getDocsFromServer, getFirestore, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+import { collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, getFirestore, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 import { firebaseConfig } from "../_class/firebase-config.js";
 import { isProfessorUser } from "../../professor.js";
 
@@ -210,10 +210,11 @@ function showResults() {
   if (startedAt !== null) return;
   const list = byId('resultList');
   list.replaceChildren();
-  let completed = 0;
-  records.forEach((record,index) => {
-    if (!record.completed) return;
-    completed++;
+  const ranked = records
+    .map((record,index) => ({ record,index,total:results(record).total }))
+    .filter(({record,total}) => record.completed && total !== '')
+    .sort((a,b) => b.total - a.total || a.index - b.index);
+  ranked.forEach(({record,index,total}) => {
     const item = document.createElement('li');
     const person = document.createElement('div');
     const title = document.createElement('strong');
@@ -224,17 +225,45 @@ function showResults() {
     const actions = document.createElement('div');
     actions.className = 'result-actions';
     const score = document.createElement('strong');
-    score.textContent = results(record).total + '점';
+    score.textContent = total + '점';
     const edit = document.createElement('button');
     edit.textContent = '수정';
     edit.setAttribute('aria-label',(index + 1) + '번 점수 수정');
     edit.onclick = () => showEntry(index);
-    actions.append(score,edit);
+    const remove = document.createElement('button');
+    remove.textContent = '점수 삭제';
+    remove.setAttribute('aria-label',(index + 1) + '번 점수 삭제');
+    remove.onclick = async () => {
+      if (!confirm((index + 1) + '번 ' + record.name + ' 학생의 시간, 점수, 메모를 삭제할까요? 삭제 후 다시 채점할 수 있습니다.')) return;
+      if (!isProfessorUser(auth.currentUser)) return;
+      const generation = authGeneration;
+      remove.disabled = true;
+      try {
+        await deleteDoc(doc(gradeCollection, record.studentId));
+      } catch {
+        byId('status').textContent = '삭제하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.';
+        return;
+      } finally { remove.disabled = false; }
+      if (generation !== authGeneration) return;
+      record.language = '한국어';
+      for (const key of ['duration','concept','structure','fluency','memo']) record[key] = '';
+      record.completed = false;
+      const row = byId('student-' + index);
+      for (const key of ['language','duration','concept','structure','fluency','memo']) {
+        const field = row.querySelector('.' + key + ' select, .' + key + ' input');
+        field.value = record[key];
+        field.dispatchEvent(new Event('input'));
+      }
+      updateCount();
+      byId('status').textContent = '점수를 삭제했습니다.';
+      showResults();
+    };
+    actions.append(score,edit,remove);
     item.append(person,actions);
     list.append(item);
   });
-  byId('resultSummary').textContent = '입력 완료 ' + completed + ' / ' + records.length + '명';
-  byId('resultEmpty').hidden = completed > 0;
+  byId('resultSummary').textContent = '입력 완료 ' + ranked.length + ' / ' + records.length + '명 · 총점 높은 순';
+  byId('resultEmpty').hidden = ranked.length > 0;
   byId('entryPanel').hidden = true;
   byId('resultPanel').hidden = false;
   byId('resultTitle').focus();
