@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>경영학원론 발표 채점</title>
+<link rel="stylesheet" href="presentation-grading.css">
+<main>
+<section id="accountPanel" aria-label="교수 로그인">
+  <p id="accountMessage" role="status">교수 계정을 확인하고 있습니다.</p>
+  <button id="signIn" hidden>교수 계정으로 로그인</button>
+</section>
+<div id="gradingApp" hidden>
+<section id="rosterSetup" hidden>
+  <h2>발표 명단 준비</h2>
+  <p>출석부가 반영된 기존 채점표 HTML을 선택해 명단을 등록하세요.</p>
+  <input id="rosterFile" type="file" accept=".html,text/html" aria-label="채점표 HTML 선택">
+  <button id="saveRoster" class="primary">명단 등록</button>
+  <p id="setupStatus" role="status"></p>
+</section>
+<div id="gradingWorkspace" hidden>
+<header><p>연성대학교 · 2026년 12월 10일</p><h1>경영학원론 발표 채점</h1><p>출석부 순서 · 30명 · 발표 2분~3분</p></header>
+<section class="bar" aria-label="집계"><strong id="count"></strong><button id="showResults">결과 집계</button><button class="primary" id="csv">CSV 내보내기</button><span id="status" role="status"></span></section>
+
+<details><summary>채점 기준</summary><p class="scores">경영 개념 35점 · 개념이 정확하고 주제에 적절하게 적용됐는가<br>근거·구성 25점 · 사례나 근거가 주장을 뒷받침하고 발표 흐름이 분명한가<br>언어 유창성 30점 · 한국어 또는 영어로 말의 흐름이 자연스럽고 핵심을 이해하기 쉬운가<br>시간 10점 · 2:00~3:00(포함) 10점, 그 외 0점</p></details>
+<section id="entryPanel" aria-label="발표 점수 입력"><p>종이에 적은 순서대로 입력하세요. 실측 시간은 분:초로 입력합니다. 예시 2:08</p><div class="bar student-picker">
+<label for="studentPicker">발표자</label><select id="studentPicker"></select>
+<button id="startPresentation" type="button">발표 시작</button>
+<button id="stopPresentation" type="button" disabled>멈춤</button>
+<output class="timer" id="presentationClock" aria-label="발표 경과 시간">0:00</output>
+</div><div class="grid head" aria-hidden="true"><span>순번</span><span>이름</span><span>학번</span><span>언어</span><span>실측 시간</span><span>개념 /35</span><span>근거·구성 /25</span><span>유창성 /30</span><span>시간 /10</span><span>합계 /100</span><span>메모 / 결석</span></div><div id="rows"></div></section>
+<section id="resultPanel" aria-labelledby="resultTitle" hidden>
+<div class="bar"><h2 id="resultTitle" tabindex="-1">결과 집계</h2><button id="backToEntry">점수 입력으로</button></div>
+<p id="resultSummary"></p><p id="resultEmpty">입력 완료한 발표자가 여기에 표시됩니다.</p>
+<ul class="result-list" id="resultList"></ul>
+</section>
+</div></div></main>
+<script type="module" src="presentation-grading.js"></script>
+</html>
