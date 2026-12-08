@@ -15,7 +15,7 @@
 <header><p>연성대학교 · 2026년 12월 10일</p><h1>경영학원론 발표 채점</h1><p>출석부 순서 · 30명 · 발표 2분~3분</p></header>
 <section class="bar" aria-label="집계"><strong id="count"></strong><button id="showResults">결과 집계</button><button class="primary" id="csv">CSV 내보내기</button><span id="status" role="status"></span></section>
 
-<details><summary>채점 기준</summary><p class="scores">경영 개념 35점 · 개념이 정확하고 주제에 적절하게 적용됐는가<br>근거·구성 25점 · 사례나 근거가 주장을 뒷받침하고 발표 흐름이 분명한가<br>언어 유창성 30점 · 한국어 또는 영어로 말의 흐름이 자연스럽고 핵심을 이해하기 쉬운가<br>시간 10점 · 2:00~3:00(포함) 10점, 그 외 0점</p></details>
+<details><summary>채점 기준</summary><p class="scores">경영 개념 35점 · 개념이 정확하고 주제에 적절하게 적용됐는가<br>근거·구성 25점 · 사례나 근거가 주장을 뒷받침하고 발표 흐름이 분명한가<br>언어 유창성 30점 · 한국어 또는 영어로 말의 흐름이 자연스럽고 핵심을 이해하기 쉬운가<br>시간 10점 · 1:00 미만 5점 · 1:00~1:10 6점 · 1:11~1:20 7점 · 1:21~1:30 8점 · 1:31~1:59 9점 · 2:00~3:10 10점<br>3:11~3:20 9점 · 이후 10초 구간마다 1점 감점 · 최저 5점</p><p>알림음은 2:00, 3:00, 3:10부터 10초마다 울립니다.</p></details>
 <section id="entryPanel" aria-label="발표 점수 입력"><p>종이에 적은 순서대로 입력하세요. 실측 시간은 분:초로 입력합니다. 예시 2:08</p><div class="bar student-picker">
 <label for="studentPicker">발표자</label><select id="studentPicker"></select>
 <button id="startPresentation" type="button">발표 시작</button>
@@ -27,6 +27,12 @@
 <p id="resultSummary"></p><p id="resultEmpty">입력 완료한 발표자가 여기에 표시됩니다.</p>
 <ul class="result-list" id="resultList"></ul>
 </section>
-</div></div></main>
-<script type="module" src="presentation-grading.js?v=20261208-triple"></script>
+</div></div><dialog id="deleteConfirmation" aria-labelledby="deleteQuestion">
+<form method="dialog">
+<p id="deleteQuestion"></p>
+<div class="bar"><button value="cancel" autofocus>취소</button><button class="primary" value="delete">삭제</button></div>
+</form>
+</dialog>
+</main>
+<script type="module" src="presentation-grading.js?v=20261208-time-cues"></script>
 </html>

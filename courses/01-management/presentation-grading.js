@@ -88,10 +88,18 @@ onAuthStateChanged(auth, async user => {
       : error.message;
   }
 });
+function timeScore(seconds) {
+  if (seconds < 60) return 5;
+  if (seconds <= 70) return 6;
+  if (seconds <= 80) return 7;
+  if (seconds <= 90) return 8;
+  if (seconds < 120) return 9;
+  return Math.max(5, 10 - Math.ceil(Math.max(0, seconds - 190) / 10));
+}
 function results(record) {
   const match = /^(\d{1,3}):([0-5]\d)$/.exec(record.duration.trim());
   const seconds = match ? Number(match[1]) * 60 + Number(match[2]) : null;
-  const time = seconds === null ? '' : seconds >= 120 && seconds <= 180 ? 10 : 0;
+  const time = seconds === null ? '' : timeScore(seconds);
   const validScores = Object.entries(maxima).every(([key,max]) => /^\d+$/.test(record[key]) && Number(record[key]) <= max);
   const total = time !== '' && validScores ? time + Object.keys(maxima).reduce((sum,key) => sum + Number(record[key]),0) : '';
   return {time,total};
@@ -206,6 +214,16 @@ function showEntry(index) {
   const next = index ?? records.findIndex(record => !record.completed);
   selectStudent(Math.max(next,0), true);
 }
+function confirmScoreDeletion(message) {
+  const dialog = byId('deleteConfirmation');
+  if (dialog.open) return Promise.resolve(false);
+  byId('deleteQuestion').textContent = message;
+  dialog.returnValue = 'cancel';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'delete'), { once:true });
+    dialog.showModal();
+  });
+}
 function showResults() {
   if (startedAt !== null) return;
   const list = byId('resultList');
@@ -234,7 +252,7 @@ function showResults() {
     remove.textContent = '점수 삭제';
     remove.setAttribute('aria-label',(index + 1) + '번 점수 삭제');
     remove.onclick = async () => {
-      if (!confirm((index + 1) + '번 ' + record.name + ' 학생의 시간, 점수, 메모를 삭제할까요? 삭제 후 다시 채점할 수 있습니다.')) return;
+      if (!await confirmScoreDeletion((index + 1) + '번 ' + record.name + ' 학생의 시간, 점수, 메모를 삭제할까요? 삭제 후 다시 채점할 수 있습니다.')) return;
       if (!isProfessorUser(auth.currentUser)) return;
       const generation = authGeneration;
       remove.disabled = true;
@@ -294,6 +312,8 @@ let selectedStudent = 0;
 let startedAt = null;
 let audioContext;
 let alarmPlayed = false;
+let twoMinuteCuePlayed = false;
+let lastOverdueCue = 0;
 
 function prepareAlarm() {
   try {
@@ -332,6 +352,35 @@ function playDeadlineAlarm(elapsedMs) {
   }
 }
 
+function playTimeCue(frequencies, length) {
+  if (!audioContext || audioContext.state !== 'running') return;
+  const cueStart = audioContext.currentTime + 0.02;
+  frequencies.forEach((frequency,index) => {
+    const start = cueStart + index * (length + 0.06);
+    const tone = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    tone.frequency.value = frequency;
+    gain.gain.setValueAtTime(0,start);
+    gain.gain.linearRampToValueAtTime(0.21,start + 0.02);
+    gain.gain.linearRampToValueAtTime(0,start + length);
+    tone.connect(gain);
+    gain.connect(audioContext.destination);
+    tone.start(start);
+    tone.stop(start + length);
+  });
+}
+function updateTimeCues(elapsedMs) {
+  if (!twoMinuteCuePlayed && elapsedMs >= 120_000) {
+    twoMinuteCuePlayed = true;
+    if (elapsedMs < 180_000) playTimeCue([740, 988], 0.14);
+  }
+  playDeadlineAlarm(elapsedMs);
+  const overdue = Math.floor((elapsedMs - 180_000) / 10_000);
+  if (overdue > lastOverdueCue) {
+    lastOverdueCue = overdue;
+    playTimeCue([330], 0.16);
+  }
+}
 function populateStudentPicker() {
   const picker = byId('studentPicker');
   picker.replaceChildren();
@@ -366,6 +415,8 @@ byId('startPresentation').onclick = () => {
   if (startedAt !== null || !records[selectedStudent]) return;
   prepareAlarm();
   alarmPlayed = false;
+  twoMinuteCuePlayed = false;
+  lastOverdueCue = 0;
   startedAt = performance.now();
   byId('presentationClock').textContent = '0:00';
   setTimerControls(true);
@@ -385,5 +436,5 @@ setInterval(() => {
   if (startedAt === null) return;
   const elapsedMs = performance.now() - startedAt;
   byId('presentationClock').textContent = formatElapsed(elapsedMs);
-  playDeadlineAlarm(elapsedMs);
+  updateTimeCues(elapsedMs);
 },200);
