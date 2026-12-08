@@ -125,7 +125,7 @@ function renderStudent(record,index) {
   const number = document.createElement('strong');
   number.textContent = index + 1;
   row.append(number);
-  let time, total;
+  let time, total, memoField;
   const editableInputs = [];
   function update() {
     const summary = results(record);
@@ -147,7 +147,7 @@ function renderStudent(record,index) {
     if (key === 'language') for (const value of ['', '한국어', '영어']) input.add(new Option(value || '선택', value));
     if (key === 'duration') { input.placeholder = '0:00'; input.pattern = '\\d{1,3}:[0-5]\\d'; }
     if (key in maxima) { input.type = 'number'; input.min = '0'; input.max = maxima[key]; input.step = '1'; input.inputMode = 'numeric'; }
-    if (key === 'memo') input.maxLength = 1000;
+    if (key === 'memo') { input.maxLength = 1000; input.placeholder = '메모 / 결석'; }
     input.value = record[key];
     if (!input.readOnly) editableInputs.push(input);
     input.addEventListener('input',() => {
@@ -159,7 +159,8 @@ function renderStudent(record,index) {
       byId('status').textContent = '수정 중. 입력 완료를 누르면 저장됩니다.';
     });
     wrapper.append(caption,input);
-    row.append(wrapper);
+    if (key === 'memo') memoField = wrapper;
+    else row.append(wrapper);
   }
   const actions = document.createElement('div');
   actions.className = 'row-actions';
@@ -201,7 +202,7 @@ function renderStudent(record,index) {
       editableInputs.forEach(input => { input.disabled = false; });
     }
   };
-  actions.append(complete,feedback);
+  actions.append(complete,memoField,feedback);
   row.append(actions);
   update();
   updateCompletion();
