@@ -310,7 +310,7 @@ function playDeadlineAlarm(elapsedMs) {
   if (!audioContext || audioContext.state !== 'running') return;
   const firstNote = audioContext.currentTime + 0.04;
   const notes = [64, 67, 72];
-  for (const repeatDelay of [0, 1.15]) {
+  for (const repeatDelay of [0, 1.15, 2.30]) {
     notes.forEach((note, index) => {
       const start = firstNote + repeatDelay + index * 0.235;
       const end = start + 0.48;
